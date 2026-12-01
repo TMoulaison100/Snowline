@@ -34,6 +34,14 @@ const SNOWLINE_FIELDS = [
 ];
 
 function createSnowlineForm() {
+  // Reuse a "Snowline Scores" form left by an earlier run, so running again doesn't make duplicates.
+  const existing = findExistingSnowlineForm_();
+  if (existing) {
+    Logger.log("Reusing the Snowline Scores form you already have.");
+    logPrefilledLink_(existing, existing.getItems(FormApp.ItemType.TEXT).map(i => i.asTextItem()));
+    return;
+  }
+
   const form = FormApp.create("Snowline Scores");
   form.setDescription("Filled in automatically by the Snowline polynomial game. Students don't open this form.");
   form.setCollectEmail(false);
@@ -51,11 +59,27 @@ function createSnowlineForm() {
     form.setDestination(FormApp.DestinationType.SPREADSHEET, ss.getId());
   }
 
-  let response = form.createResponse();
-  items.forEach((item, i) => {
-    response = response.withItemResponse(item.asTextItem().createResponse(SNOWLINE_FIELDS[i][1]));
-  });
+  logPrefilledLink_(form, items);
+}
 
+function logPrefilledLink_(form, items) {
+  let response = form.createResponse();
+  SNOWLINE_FIELDS.forEach(([title, placeholder]) => {
+    const item = items.find(i => i.getTitle() === title);
+    if (item) response = response.withItemResponse(item.createResponse(placeholder));
+  });
   Logger.log("Form editor: " + form.getEditUrl());
   Logger.log("PREFILLED LINK: " + response.toPrefilledUrl());
+}
+
+function findExistingSnowlineForm_() {
+  const files = DriveApp.getFilesByName("Snowline Scores");
+  while (files.hasNext()) {
+    const f = files.next();
+    if (f.getMimeType() !== MimeType.GOOGLE_FORMS || f.isTrashed()) continue;
+    const form = FormApp.openById(f.getId());
+    const titles = form.getItems(FormApp.ItemType.TEXT).map(i => i.getTitle());
+    if (SNOWLINE_FIELDS.every(([t]) => titles.includes(t))) return form;
+  }
+  return null;
 }
